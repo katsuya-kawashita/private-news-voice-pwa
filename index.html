@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f172a" />
+    <title>Morning News Voice</title>
+    <link rel="manifest" href="/static/manifest.webmanifest" />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="hero">
+        <p class="eyebrow">Private Morning Briefing</p>
+        <h1>Morning News Voice</h1>
+        <p class="sub">経済・政治・先端技術を毎朝まとめて、音声でも聞ける個人用Webアプリ</p>
+        <div class="actions">
+          <button id="refreshBtn">ニュースを取得</button>
+          <button id="speakBtn" disabled>音声で再生</button>
+          <button id="stopBtn" disabled>停止</button>
+        </div>
+        <p class="hint">iPhoneではSafariで開き、共有 → ホーム画面に追加 → 「Webアプリとして開く」で使えます。</p>
+      </header>
+
+      <section class="card">
+        <h2>音声スクリプト</h2>
+        <p id="script">まだ取得していません。</p>
+      </section>
+
+      <section class="grid">
+        <article class="card"><h2>経済</h2><ul id="economy"></ul></article>
+        <article class="card"><h2>政治</h2><ul id="politics"></ul></article>
+        <article class="card"><h2>先端技術</h2><ul id="technology"></ul></article>
+      </section>
+    </main>
+
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/static/sw.js');
+      }
+
+      const refreshBtn = document.getElementById('refreshBtn');
+      const speakBtn = document.getElementById('speakBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const scriptEl = document.getElementById('script');
+
+      let currentScript = '';
+
+      function renderList(id, items) {
+        const ul = document.getElementById(id);
+        ul.innerHTML = '';
+        if (!items?.length) {
+          ul.innerHTML = '<li>ニュースを取得できませんでした。</li>';
+          return;
+        }
+        items.forEach(item => {
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = item.url || '#';
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          a.textContent = `${item.source} — ${item.title}`;
+          li.appendChild(a);
+          ul.appendChild(li);
+        });
+      }
+
+      async function loadDigest() {
+        refreshBtn.disabled = true;
+        scriptEl.textContent = '取得中です…';
+        try {
+          const res = await fetch('/api/digest');
+          const data = await res.json();
+          currentScript = data.digest.spoken_script || '音声原稿がありません。';
+          scriptEl.textContent = currentScript;
+          renderList('economy', data.items.economy);
+          renderList('politics', data.items.politics);
+          renderList('technology', data.items.technology);
+          speakBtn.disabled = false;
+        } catch (e) {
+          scriptEl.textContent = '取得に失敗しました。設定やAPIキーを確認してください。';
+        } finally {
+          refreshBtn.disabled = false;
+        }
+      }
+
+      function speakText() {
+        if (!('speechSynthesis' in window) || !currentScript) return;
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(currentScript);
+        utter.lang = 'ja-JP';
+        utter.rate = 1.0;
+        window.speechSynthesis.speak(utter);
+        stopBtn.disabled = false;
+      }
+
+      refreshBtn.addEventListener('click', loadDigest);
+      speakBtn.addEventListener('click', speakText);
+      stopBtn.addEventListener('click', () => {
+        window.speechSynthesis.cancel();
+        stopBtn.disabled = true;
+      });
+    </script>
+  </body>
+</html>
